@@ -1,0 +1,24 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# local env and deploy state
+.env*
+.vercel/
+.playwright-mcp/
+
+# os / editor
+.DS_Store
+*.swp
+
+# keep only the README at the repo root
+/*.md
+!/README.md
+
+# no binary media in this repo (UI is inline SVG)
+*.png
+*.jpg
+*.jpeg
+*.gif

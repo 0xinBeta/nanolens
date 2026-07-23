@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<title>NanoLens — on-device evidence highlighter for product pages</title>
+<meta name="description" content="Paste one snippet into the DevTools console and a product page starts citing its own evidence. Runs entirely on-device with Chrome's built-in Gemini Nano." />
+<style>
+  :root {
+    --paper: #F7F4E9;
+    --paper-2: #EBE8DC;
+    --paper-3: #DCD8C8;
+    --ink: #14140D;
+    --ink-2: #3A3A2E;
+    --ink-3: #63624F;
+    --acid: #C7F24C;
+    --shadow: 4px 4px 0 var(--ink);
+    --shadow-sm: 2px 2px 0 var(--ink);
+    --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+    --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  section[id] { scroll-margin-top: 84px; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  .wrap { width: 100%; max-width: 980px; margin: 0 auto; padding: 0 22px; }
+  a { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  a:hover { background: var(--acid); color: var(--ink); text-decoration-color: var(--ink); }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .slab :focus-visible { outline-color: var(--acid); }
+  h1, h2, h3 { margin: 0; line-height: 1.05; font-weight: 400; }
+  p { margin: 0; }
+  code, pre, kbd { font-family: var(--mono); }
+  ::selection { background: var(--acid); color: var(--ink); }
+
+  /* micro-label: mono, uppercase, tracked */
+  .micro {
+    font-family: var(--mono); font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.09em; font-weight: 600;
+  }
+
+  /* ---------- ink slab (header + hero + footer) ---------- */
+  .slab { background: var(--ink); color: var(--paper); }
+
+  header.site {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--ink); color: var(--paper);
+    border-bottom: 2px solid var(--acid);
+  }
+  .site .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 62px; }
+  .mark { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .mark .word { font-family: var(--serif); font-size: 23px; letter-spacing: -0.01em; }
+  .mark .glyph { color: var(--acid); align-self: center; display: flex; }
+  .mark-sub { color: #A9A497; }
+  @media (max-width: 620px) { .mark-sub { display: none; } }
+  .site a.nav {
+    text-decoration: none; color: var(--ink); background: var(--acid);
+    padding: 7px 14px; border: 2px solid var(--acid);
+  }
+  .site a.nav:hover { background: var(--ink); color: var(--acid); }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 62px 0 60px; border-bottom: 2px solid var(--ink); }
+  .eyebrow-acid { display: inline-block; color: var(--acid); }
+  .hero h1 {
+    margin: 22px 0 0; font-family: var(--serif);
+    font-size: clamp(52px, 13vw, 108px); letter-spacing: -0.035em; line-height: 0.9;
+  }
+  .hero .lede {
+    margin-top: 22px; max-width: 640px; font-size: clamp(16.5px, 2.2vw, 19px);
+    color: #D8D3C6; line-height: 1.6;
+  }
+  .facts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 32px; }
+  .fact {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 9px 14px; font-size: 13px; line-height: 1.3;
+    border: 2px solid #47443C; color: var(--paper); background: transparent;
+  }
+  .fact svg { color: var(--acid); flex: none; }
+
+  /* ---------- sections ---------- */
+  main section { padding: 56px 0; border-bottom: 2px solid var(--paper-3); }
+  main section:last-child { border-bottom: 0; }
+  .eyebrow { color: var(--ink-3); margin-bottom: 14px; }
+  h2 { font-family: var(--serif); font-size: clamp(30px, 5.4vw, 46px); letter-spacing: -0.028em; }
+  .sub { margin-top: 14px; color: var(--ink-2); max-width: 640px; }
+
+  .card {
+    background: var(--paper-2);
+    border: 2px solid var(--ink);
+    box-shadow: var(--shadow);
+  }
+
+  /* ---------- snippet ---------- */
+  .snippet { margin-top: 28px; }
+  .snippet-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 10px 10px 14px; border-bottom: 2px solid var(--ink);
+  }
+  .snippet-label { display: inline-flex; align-items: center; gap: 9px; color: var(--ink-2); }
+  .copy {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 8px 14px; cursor: pointer; border-radius: 0;
+    font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em; font-weight: 600;
+    color: var(--ink); background: var(--acid); border: 2px solid var(--ink);
+    box-shadow: var(--shadow-sm);
+    transition: transform 120ms var(--ease), box-shadow 120ms var(--ease), background 120ms var(--ease);
+  }
+  .copy:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
+  .copy:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
+  .copy.done { background: var(--ink); color: var(--acid); }
+  .copy svg { flex: none; }
+  pre.code {
+    margin: 0; padding: 20px 16px; overflow-x: auto;
+    background: var(--ink); color: #EDE8DA;
+    font-size: 13px; line-height: 1.75; tab-size: 2;
+  }
+  pre.code::-webkit-scrollbar { height: 10px; }
+  pre.code::-webkit-scrollbar-thumb { background: var(--acid); }
+
+  /* ---------- steps ---------- */
+  ol.steps { list-style: none; margin: 34px 0 0; padding: 0; }
+  ol.steps li {
+    display: flex; gap: 16px; align-items: flex-start;
+    padding: 16px 0; border-top: 2px solid var(--paper-3);
+  }
+  ol.steps li:last-child { border-bottom: 2px solid var(--paper-3); }
+  .badge {
+    flex: none; width: 26px; height: 26px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--ink); color: var(--acid); border: 2px solid var(--ink);
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .steps .body { color: var(--ink-2); font-size: 15.5px; }
+  .steps .body strong { color: var(--ink); font-weight: 600; }
+  kbd {
+    display: inline-block; padding: 1px 7px; font-size: 12px;
+    background: var(--paper-2); border: 2px solid var(--ink); color: var(--ink);
+  }
+
+  /* ---------- tool cards ---------- */
+  .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(252px, 1fr)); gap: 18px; margin-top: 32px; }
+  .tool { padding: 20px; transition: transform 180ms var(--ease), box-shadow 180ms var(--ease); }
+  .tool:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+  .tool .ico {
+    width: 36px; height: 36px; display: grid; place-items: center;
+    background: var(--acid); border: 2px solid var(--ink); color: var(--ink);
+    margin-bottom: 15px;
+  }
+  .tool h3 { font-family: var(--mono); font-size: 13.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
+  .tool p { margin-top: 9px; font-size: 14px; color: var(--ink-2); line-height: 1.55; }
+  .flow {
+    margin-top: 26px; padding: 15px 16px; font-family: var(--mono); font-size: 12.5px; line-height: 1.8;
+    color: var(--ink-2); border: 2px dashed var(--ink); background: transparent;
+  }
+  .flow b { color: var(--ink); font-weight: 700; }
+
+  /* ---------- requirements ---------- */
+  .req { display: flex; gap: 18px; padding: 24px; align-items: flex-start; margin-top: 28px; }
+  .req .ico {
+    flex: none; width: 40px; height: 40px; display: grid; place-items: center;
+    background: var(--acid); border: 2px solid var(--ink); color: var(--ink);
+  }
+  .req h3 { font-family: var(--serif); font-size: 22px; letter-spacing: -0.02em; line-height: 1.2; }
+  .req ul { margin: 14px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 15px; }
+  .req li { margin-bottom: 7px; }
+  .req li::marker { color: var(--ink); }
+  .req .note { margin-top: 16px; padding-top: 14px; border-top: 2px solid var(--paper-3); font-size: 14px; color: var(--ink-3); }
+
+  /* ---------- chips (the only pills) ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  .chip {
+    padding: 9px 16px; border-radius: 999px; font-size: 14.5px; color: var(--ink);
+    background: transparent; border: 2px solid var(--ink);
+  }
+
+  /* ---------- footer ---------- */
+  footer.site { padding: 30px 0 46px; border-top: 2px solid var(--acid); }
+  footer.site .wrap { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+  footer.site p { font-size: 13px; color: #B4AFA2; }
+  footer.site a { color: var(--acid); }
+  footer.site a:hover { background: var(--acid); color: var(--ink); }
+  footer.site .dot { color: #8C877A; margin: 0 7px; }
+
+  /* ---------- motion ---------- */
+  .rise { opacity: 0; transform: translateY(10px); animation: rise 420ms var(--ease) forwards; }
+  .d1 { animation-delay: 60ms; } .d2 { animation-delay: 120ms; } .d3 { animation-delay: 180ms; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+    .rise { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site slab">
+  <div class="wrap">
+    <div class="mark">
+      <span class="glyph" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M21 3 39 21 21 39 3 21Z"/><path d="M21 12 30 21 21 30 12 21Z"/>
+        </svg>
+      </span>
+      <span class="word">NanoLens</span>
+      <span class="mark-sub micro">on-device evidence highlighter</span>
+    </div>
+    <a class="nav micro" href="#run">Run it</a>
+  </div>
+</header>
+
+<div class="slab">
+  <section class="hero">
+    <div class="wrap">
+      <span class="eyebrow-acid micro rise">
+        Chrome built-in AI &middot; runs on-device
+      </span>
+      <h1 class="rise d1">NanoLens</h1>
+      <p class="lede rise d2">
+        Paste one snippet into the DevTools console and any product page starts citing its own evidence.
+        Ask a shopper question &mdash; NanoLens reads the page, ranks the sections that actually answer it,
+        and highlights them in place with numbered badges.
+      </p>
+      <div class="facts rise d3">
+        <span class="fact">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z"/></svg>
+          No install, no extension, no build step
+        </span>
+        <span class="fact">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Nothing leaves the browser
+        </span>
+        <span class="fact">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 13h6M9 17h4"/></svg>
+          Answers grounded in the page, not in the model
+        </span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<main>
+  <div class="wrap">
+
+    <!-- RUN IT -->
+    <section id="run">
+      <p class="eyebrow micro">Run it</p>
+      <h2>One paste, then ask.</h2>
+      <p class="sub">
+        NanoLens ships as a single hosted bundle. The console snippet loads it into whatever page you are
+        already looking at &mdash; an assistant panel mounts in the corner and takes questions.
+      </p>
+
+      <div class="card snippet">
+        <div class="snippet-bar">
+          <span class="snippet-label micro">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4M12 16h7"/><rect x="2" y="3" width="20" height="18" rx="2"/></svg>
+            DevTools Console
+          </span>
+          <button class="copy" id="copyBtn" type="button" data-target="snippetCode" aria-live="polite">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copyLabel">Copy</span>
+          </button>
+        </div>
+<pre class="code" id="snippetCode" tabindex="0" role="region" aria-label="Console snippet">(() => { if (window.__nanolens) return window.__nanolens.show();
+  const s = document.createElement('script');
+  s.src = 'https://nanolens.vercel.app/nanolens.js?t=' + Date.now();
+  s.onerror = () => fetch('https://nanolens.vercel.app/nanolens.js').then(r => r.text()).then(t => (0, eval)(t));
+  document.head.appendChild(s);
+})();</pre>
+      </div>
+
+      <ol class="steps">
+        <li>
+          <span class="badge">1</span>
+          <span class="body">Open any e-commerce product page in Chrome.
+          </span>
+        </li>
+        <li>
+          <span class="badge">2</span>
+          <span class="body">Open DevTools and switch to the <strong>Console</strong> tab &mdash;
+            <kbd>⌥⌘J</kbd> on macOS, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> on Windows and Linux.
+          </span>
+        </li>
+        <li>
+          <span class="badge">3</span>
+          <span class="body">Paste the snippet and press <kbd>Enter</kbd>. If the console asks you to type
+            <kbd>allow pasting</kbd> first, do that once. The panel mounts in the bottom-right corner.
+          </span>
+        </li>
+        <li>
+          <span class="badge">4</span>
+          <span class="body">Ask a shopper question. Evidence sections get numbered badges in the page while
+            the explanation streams into the panel.
+          </span>
+        </li>
+      </ol>
+    </section>
+
+    <!-- HOW IT WORKS -->
+    <section>
+      <p class="eyebrow micro">How it works</p>
+      <h2>An agentic loop over five page tools.</h2>
+      <p class="sub">
+        Chrome's built-in Gemini Nano runs the loop through the Prompt API &mdash; no network calls, no API key,
+        no server. The model does not answer from memory; it picks tools, reads what the page actually says,
+        and cites the sections it used.
+      </p>
+
+      <div class="tools">
+        <div class="card tool">
+          <div class="ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div>
+          <h3>list_sections</h3>
+          <p>Builds the index: every content block on the page with a stable id and its heading.</p>
+        </div>
+        <div class="card tool">
+          <div class="ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></div>
+          <h3>search_sections</h3>
+          <p>Scans that index for the question's terms and shortlists the sections worth opening.</p>
+        </div>
+        <div class="card tool">
+          <div class="ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v18h5.5a2.5 2.5 0 0 0 2.5-2.5z"/></svg></div>
+          <h3>read_section</h3>
+          <p>Pulls one section's full text &mdash; specs, copy, table rows &mdash; into the model's context.</p>
+        </div>
+        <div class="card tool">
+          <div class="ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><rect x="5" y="12" width="4" height="6" rx="1"/><rect x="10" y="8" width="4" height="10" rx="1"/><rect x="15" y="4" width="4" height="14" rx="1"/></svg></div>
+          <h3>score_relevance</h3>
+          <p>Rates how strongly a section supports the question, so weak matches never get cited.</p>
+        </div>
+        <div class="card tool">
+          <div class="ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3.5 20.5 9.5 11 19H5v-6z"/><path d="M3 22h18"/></svg></div>
+          <h3>highlight_evidence</h3>
+          <p>Marks the winning sections in the live DOM with numbered badges and scrolls to the first.</p>
+        </div>
+      </div>
+
+      <p class="flow">
+        Typical trace &mdash; <b>search_sections</b>("energy") &rarr; <b>read_section</b>("specs-energy") &rarr;
+        <b>score_relevance</b>(0.91) &rarr; <b>highlight_evidence</b>([1, 2]) &rarr; streamed answer.
+      </p>
+    </section>
+
+    <!-- REQUIREMENTS -->
+    <section>
+      <p class="eyebrow micro">Before you run it</p>
+      <h2>Requirements</h2>
+      <div class="card req">
+        <span class="ico" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8.5v4.5M12 16h.01"/></svg>
+        </span>
+        <div>
+          <h3>Desktop Chrome with Gemini Nano available</h3>
+          <ul>
+            <li>Chrome 138 or newer, on macOS, Windows or Linux &mdash; the Prompt API is desktop-only.</li>
+            <li>Gemini Nano downloaded locally (a few GB of free disk, first run only).</li>
+            <li>No key, no account, no network access needed for inference.</li>
+          </ul>
+          <p class="note">
+            If the model is missing, still downloading, or the API is unavailable, the widget says so and walks you
+            through enabling the flags and triggering the download &mdash; it degrades to instructions instead of failing silently.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXAMPLES -->
+    <section>
+      <p class="eyebrow micro">Try asking</p>
+      <h2>Questions a shopper actually has.</h2>
+      <p class="sub">Each one resolves to different sections of the page, so the highlights move with the question.</p>
+      <div class="chips">
+        <span class="chip">Is this energy efficient?</span>
+        <span class="chip">How loud is it on a spin cycle?</span>
+        <span class="chip">Will it fit in a 60&nbsp;cm alcove?</span>
+        <span class="chip">Is 9&nbsp;kg enough for a family of four?</span>
+        <span class="chip">Does it have a quick wash?</span>
+        <span class="chip">What does the warranty cover?</span>
+        <span class="chip">How much water does one cycle use?</span>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer class="site slab">
+  <div class="wrap">
+    <p>Evidence highlighting for product pages, running on-device with Chrome's Gemini Nano.</p>
+    <p class="meta micro">
+      On-device inference<span class="dot">·</span>Chrome Prompt API<span class="dot">·</span>
+      <a href="https://nanolens.vercel.app/nanolens.js" rel="noopener">nanolens.js</a>
+    </p>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var btn = document.getElementById('copyBtn');
+    var label = document.getElementById('copyLabel');
+    var code = document.getElementById('snippetCode');
+    if (!btn || !code) return;
+
+    var idleIcon = btn.querySelector('svg');
+    var reset;
+
+    function flash(text, ok) {
+      label.textContent = text;
+      btn.classList.toggle('done', !!ok);
+      if (idleIcon) idleIcon.style.opacity = ok ? '0.85' : '1';
+      clearTimeout(reset);
+      reset = setTimeout(function () {
+        label.textContent = 'Copy';
+        btn.classList.remove('done');
+        if (idleIcon) idleIcon.style.opacity = '1';
+      }, 1800);
+    }
+
+    function fallbackCopy(text) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    btn.addEventListener('click', function () {
+      var text = code.textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { flash('Copied', true); },
+          function () { var ok = fallbackCopy(text); flash(ok ? 'Copied' : 'Copy manually', ok); }
+        );
+      } else {
+        var ok = fallbackCopy(text);
+        flash(ok ? 'Copied' : 'Copy manually', ok);
+      }
+    });
+  })();
+</script>
+</body>
+</html>

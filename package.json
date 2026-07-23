@@ -1,0 +1,24 @@
+{
+  "name": "nanolens",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Console-pasted assistant that uses Chrome's on-device Gemini Nano to highlight the product-page sections that answer a shopper's question.",
+  "keywords": [
+    "gemini-nano",
+    "prompt-api",
+    "chrome-built-in-ai",
+    "on-device",
+    "tool-calling"
+  ],
+  "license": "MIT",
+  "author": "0xinBeta",
+  "homepage": "https://nanolens.vercel.app",
+  "scripts": {
+    "build": "node build.mjs",
+    "deploy": "npm run build && vercel deploy --prod --yes"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  }
+}
